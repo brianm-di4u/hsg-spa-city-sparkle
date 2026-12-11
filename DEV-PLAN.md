@@ -60,6 +60,7 @@
 | `act('hint')` | shows the hint now; returns the move |
 | `act('win')` / `act('lose')` | force the outcome (screen tests only) |
 | `act('progress', obj)` | set saved progress (map tests) |
+| `backGuard(opts?)` | Android Back guard (REPORT 2026-12-10): `{android: bool}` turns the Android edge insets and guard on or off, `{arm: true}` arms it now if a level is live; returns `{android, armed, onEntry, live, arms, caught}` |
 | `act('legal')` | the list of legal moves |
 | `act('board', ascii)` | load a test board from the ASCII level format |
 | `step(n)` | advances the animation clock `n` × 16.67 ms while paused (for `stepUntil`) |

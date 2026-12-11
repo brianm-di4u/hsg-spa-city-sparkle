@@ -1,10 +1,10 @@
 // DOM screens and dialogs: title, world map, level intro, results, world complete, pause, help,
 // settings, about, Free Soak and tutorial tips. Game logic stays in play.js and the engine.
-import { PLAY, startLevel, showGameChrome, levelById, updateHud, goalLabel, layoutAndBuild, doBooster, showHint, startWith, LOADOUTS, holdEncore, releaseEncore } from './play.js';
+import { PLAY, startLevel, showGameChrome, levelById, updateHud, goalLabel, layoutAndBuild, doBooster, showHint, startWith, LOADOUTS, holdEncore, releaseEncore, cancelGesture } from './play.js';
 import { SAVE, STAR_STEP, reliefFor, changeSettings, markTutorial, saveDaily, resetSave, saveUnreadable, saveFromNewer, announceNewerSave, startFreshSave, configureSaveEffects, reserveCurrent, adoptCurrent, saveTerminal } from './save.js';
 import { cloneState } from '../engine/game.js';
 import { goalIcon, PIECES, ICON_IMAGES } from '../view/vector-art.js';
-import { VIEW, WORLD_LOOK, requestRender, setQuality } from '../view/stage.js';
+import { VIEW, WORLD_LOOK, requestRender, setQuality, IS_ANDROID } from '../view/stage.js';
 import { sfx, setMood, holdMusic, releaseMusic, AUDIO, applyLevels, unlockAudio, CARD_STAR_LEVEL } from '../audio.js';
 import { TIPS } from './tips.js';
 import { atmosphere } from './atmos.js';
@@ -43,6 +43,7 @@ const paint = (name) => (VIEW.paintings && VIEW.paintings[name]) || '';
 function setScene(name) {
   UI.scene = name;
   document.body.dataset.scene = name;
+  if (!backGuardLive()) disarmBackGuard(); // the title, the map, a result card: Back leaves at once again
 }
 function announce(text) { const el = $('live'); el.textContent = ''; setTimeout(() => { el.textContent = text; }, 30); }
 export function toast(text, ms = 1300) {
@@ -69,9 +70,12 @@ export function openModal(html, opts = {}) {
 }
 export function closeModal() {
   const m = modalEl();
+  if (UI.modalOpen) modalClosedAt = performance.now();
   m.classList.add('hidden'); m.innerHTML = ''; UI.modalOpen = false; setBehind(false);
   if (UI.lastFocus && UI.lastFocus.focus) try { UI.lastFocus.focus(); } catch (_) { /* element gone */ }
 }
+
+let modalClosedAt = -1e9;
 
 // Esc: press the open dialog's own way out (Resume on Pause, else Close/Back, else Map on result cards).
 export function dismissModal() {
@@ -762,12 +766,66 @@ function onDailyWin(s, L) {
   bindActs(m, { again: () => startDaily(), back: () => showTitle() });
 }
 
+// --- Android Back guard -----------------------------------------------------------------------------
+// Android's Back (a swipe in from either side edge, or the Back key) leaves the page, and on a tab's first page it closes the tab, so
+// one stray swipe ended a level in progress. While a level is being played the page keeps one extra history entry: the first Back
+// lands on it, closes an open dialog or tip or says how to leave, and the next Back leaves as usual. The entry is pushed from a press
+// (Chrome skips entries pushed without one) and is never put back on its own, so the guard costs at most one extra Back. Moves are
+// turn-based and every settled move is already saved, so there is nothing to pause or flush.
+const BG = { android: IS_ANDROID, armed: false, skip: 0, arms: 0, caught: 0 };
+const IN_LEVEL = ['game', 'pause', 'help', 'settings']; // Help and Settings count only when opened from the Pause menu (the board is still up)
+const onGuardEntry = () => { try { return !!(history.state && history.state.hsgGuard); } catch (_) { return false; } };
+const backGuardLive = () => BG.android && IN_LEVEL.includes(UI.scene) && PLAY.active && !!PLAY.state && PLAY.state.phase === 'play' && !PLAY.pendingEncore;
+function armBackGuard() {
+  if (BG.armed || !backGuardLive()) return;
+  try { history.pushState({ hsgGuard: 1 }, ''); BG.armed = true; BG.arms++; } catch (_) { /* history locked (sandboxed frame) */ }
+}
+function disarmBackGuard() {
+  if (!BG.armed) return;
+  BG.armed = false;
+  // Step off the entry so the next Back leaves at once instead of landing on a guard that no longer guards anything.
+  if (onGuardEntry()) { BG.skip++; try { history.back(); } catch (_) { BG.skip--; } }
+}
+function onBackCaught() {
+  BG.caught++;
+  cancelGesture();
+  const tipOk = document.querySelector('#tip [data-act="ok"]');
+  if (tipOk) { tipOk.click(); return; }
+  if (UI.modalOpen) { dismissModal(); return; } // Resume on Pause, Back or Close elsewhere: the dialog's own way out
+  if (performance.now() - modalClosedAt < 700) return; // Android hands the swipe's first touch to the page before taking it as Back: that touch may already have closed a dialog
+  if (!backGuardLive()) return;
+  toast('Go back again to leave the board.', 2200);
+}
+function wireBackGuard() {
+  // After the press's own handler (setTimeout), so the Play button that starts a level arms the board it opens. Only a real press counts:
+  // the guard's own click on a dialog's way out is not one, and must not put the entry straight back.
+  for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, (e) => { if (e.isTrusted && BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true });
+  window.addEventListener('popstate', () => {
+    const was = BG.armed;
+    BG.armed = onGuardEntry();
+    if (BG.skip) { BG.skip--; return; }
+    if (was && !BG.armed) onBackCaught();
+  });
+  window.addEventListener('pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
+}
+// Test hook (window.__game.backGuard): {android: true|false} turns the Android behaviour (guard, edge insets) on or off; {arm: true} arms now if a level is live.
+export function backGuard(o) {
+  if (o && typeof o.android === 'boolean') {
+    BG.android = o.android; document.documentElement.classList.toggle('android', o.android);
+    if (!o.android) disarmBackGuard();
+    if (UI.scene === 'game' || UI.scene === 'pause') layoutAndBuild();
+  }
+  if (o && o.arm) armBackGuard();
+  return { android: BG.android, armed: BG.armed, onEntry: onGuardEntry(), live: backGuardLive(), arms: BG.arms, caught: BG.caught };
+}
+
 // A save from a newer build is never written over: the visit plays from defaults and says so once (and in Settings).
 const NEWER_NOTE = 'Your save comes from a newer version of the game, so this visit is not being saved.';
 export function wireUi() {
   configureSaveEffects({ onChange: applySettings, onNewer: () => toast(NEWER_NOTE, 7000), onUnsaved: () => toast('Not saved: storage is unavailable. Keep this tab open.', 4200), onConflict: (reason) => toast(reason.includes(' ') ? reason : 'Your progress changed in another tab. Choose Continue or a new level.', 3200) });
   announceNewerSave();
-  PLAY.ui = { onWin, onLose, toast, announce };
+  PLAY.ui = { onWin, onLose, toast, announce, ended: disarmBackGuard };
+  wireBackGuard();
   // A mouse or touch click lets go of the button so Enter goes back to the board; a key press keeps it (detail is 0 for a key).
   $('btn-pause').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); sfx('click'); showPause(); });
   $('btn-mute').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); toggleMute(); });
