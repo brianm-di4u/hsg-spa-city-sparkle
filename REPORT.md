@@ -116,3 +116,49 @@ which a player reads as "the game quit". iPhone has no side-edge Back gesture.
 overflow); the layout is unchanged off Android; one Back caught on a live board (still on the board, state hash unchanged, toast
 shown), Back closing Pause and a tip without a toast, the next Back leaving the page; no arming on the title, map or a win card, and
 disarming on the title, Save & quit to map, the Encore and the lose card.
+
+## Fix: short-landscape layout (2026-12-11)
+
+**Problem.** The website's landscape player (`/play/spa-city-sparkle/` on a phone held sideways) gives the game a frame of about
+863x256 CSS px, or 844x300 on some phones. Every landscape frame under 540 px tall used one column at the left: the compact HUD on top
+(187 px tall) and the booster tray under it (118 px). Below about 320 px the two ran into each other, on every platform: at 863x256 the
+tray panel started at y 130 and its four boosters (y 138–190) covered the HUD's star bar, score and "Next star at" text (y 118–185);
+at 844x300 the boosters (y 182–234) still covered the "Next star at" line (y 169–185). The board was not affected.
+
+**Change** (only frames at most 340 px tall and at least 640 px wide; everything else is unchanged):
+- `src/styles/main.css`, `@media (max-height: 340px) and (min-width: 640px)`: the tray becomes a column at the right, 24 px in like the
+  HUD, vertically centred, two buttons wide (Hammer and Line, Shuffle and +5 moves, then Mute and Pause). Buttons keep their size
+  (boosters 44x52, Mute and Pause 44x44). The HUD keeps its compact layout and now has the left column to itself.
+- `src/js/view/stage.js` (`SHORT_H`, `SHORT_W`, `SHORT_TRAY`): in those frames the board is laid out between the HUD column and the
+  tray column (142 px reserved at the right: 24 + 110 + an 8 px gap, the same gap the HUD column leaves).
+
+Measurements (CSS px; `w1-07`, a full 9x9; `w1-02` is 8 wide):
+
+| | 863x256 before | 863x256 after | 844x300 before | 844x300 after |
+|---|---|---|---|---|
+| HUD panel | 24,8 260x187 | same | 24,8 260x187 | same |
+| Tray panel | 24,130 260x118 (overlaps HUD by 65 px) | 729,40 110x176 | 24,174 260x118 (overlaps HUD by 21 px) | 710,62 110x176 |
+| Boosters / Mute, Pause | 44x52 / 44x44 | same sizes | 44x52 / 44x44 | same sizes |
+| Right gap of the right-hand buttons | – | 32 | – | 32 |
+| Board (9x9) | x 461–695, cell 26 | x 390–624, cell 26 | x 429–708, cell 31 | x 358–637, cell 31 |
+| Board (8 wide, w1-02) | cell 30 | cell 30 | cell 35 | cell 35 |
+
+All 60 levels were checked at both sizes: no level's board touches the HUD or the tray, the HUD's lowest bottom edge is 232 px, and the
+smallest cell is 26 px (31 px at 844x300). The Android insets still hold: the right-hand tray buttons are 32 px from the right edge and the
+board keeps 100+ px from both edges, so nothing changes with `html.android`. The tip card, the map's top bar and the win and lose cards'
+buttons sit inside the frame at both sizes, as before.
+
+Other sizes: the bounding boxes of the HUD and its parts, every tray button, every screen and card button and the board layout were
+measured on the title, the map, two boards, Pause, the win card and the lose card at 412x915, 915x412, 1280x800 and 1440x900, with
+Android on and off, on `origin/main` and on this branch (animations frozen): all 56 scenes are identical.
+
+**Tests.** New `tests/short-landscape.test.mjs`: `short-01` at 863x256 and 844x300, Android off and on, on `w1-02`, `w1-07`, `w6-10` and
+Free Soak checks that the HUD and tray panels, the HUD parts and the tray buttons, and the board and both panels do not overlap; every
+tray button is fully inside the window and at least 40 px in its smaller side; cells are at least 24 px; on Android every tray button and
+the board clear 32 px at both sides; and the tip's, the map bar's and the win and lose cards' buttons are on screen. `short-02` checks the
+right-hand tray appears only in short frames (915x412 and 844x390 keep the tray under the HUD and the board where it was).
+`tests/android-edge.test.mjs` (which covers 863x256) still passes.
+
+Not changed: on frames under 520 px tall the title menu and the Pause card scroll (since before this fix), so at 256–300 px Help,
+Settings, Scrapbook, Records and About on the title, and Settings and Save & quit on the Pause card (Help too at 256), are reached by
+scrolling.

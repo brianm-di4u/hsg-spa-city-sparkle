@@ -213,6 +213,14 @@ body.landscape #tray { left: 24px; bottom: 24px; width: 260px; flex-wrap: wrap; 
   body.landscape .booster .b-count { top: -6px; right: -4px; }
   body.landscape #tray .round { width: 44px; height: 44px; flex: none; }
 }
+/* very short landscape frames (the website's landscape player on a phone, ~863x256 to 844x300): the HUD alone fills the left column,
+   so the tray moves to a two-wide column on the right (boosters in two rows, Mute and Pause under them) and the board sits between the
+   two (SHORT_TRAY in view/stage.js). Taller frames keep the layout above. */
+@media (max-height: 340px) and (min-width: 640px) {
+  body.landscape #tray { left: auto; right: 24px; bottom: auto; top: 50%; transform: translateY(-50%); width: auto; grid-template-columns: repeat(2, 44px); }
+  body.landscape #tray .round-mute { grid-column: 1; grid-row: 3; }
+  body.landscape #tray #btn-pause { grid-column: 2; grid-row: 3; }
+}
 
 /* ---------- modal & dialogs ---------- */
 .modal { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: rgba(8, 18, 24, .55); }

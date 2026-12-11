@@ -74,6 +74,9 @@ export function buildVectorTextures(world = VIEW.world) {
 export const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
 export const EDGE_GUARD = 32;
 const edgeGuard = () => (document.documentElement.classList.contains('android') ? EDGE_GUARD : 0);
+// A very short, wide landscape frame (CSS: @media (max-height: 340px) and (min-width: 640px)) puts the tray in a column at the right,
+// 24 px in and 110 px wide; with the same 8 px gap the HUD column leaves, the board is laid out between the two columns.
+const SHORT_H = 340, SHORT_W = 640, SHORT_TRAY = 24 + 110 + 8;
 
 export function computeLayout(cols, rows) {
   const W = VIEW.el.clientWidth || window.innerWidth, H = VIEW.el.clientHeight || window.innerHeight;
@@ -87,9 +90,9 @@ export function computeLayout(cols, rows) {
     by = Math.round(top + (H - top - bottom - cell * rows) * 0.8);
   } else {
     const compact = H < 540; // phone on its side: slim HUD column and tray, so the board gets the height
-    const left = compact ? 292 : 300;
-    cell = Math.floor(Math.min((W - left - Math.max(compact ? 16 : 48, 2 * edge)) / cols, (H - (compact ? 16 : 104)) / rows, 86));
-    bx = Math.round(left + (W - left - cell * cols) / 2);
+    const left = compact ? 292 : 300, right = H <= SHORT_H && W >= SHORT_W ? SHORT_TRAY : 0;
+    cell = Math.floor(Math.min((W - left - right - Math.max(compact ? 16 : 48, 2 * edge)) / cols, (H - (compact ? 16 : 104)) / rows, 86));
+    bx = Math.round(left + (W - left - right - cell * cols) / 2);
     by = Math.round((H - cell * rows) / 2);
   }
   Object.assign(VIEW.layout, { W, H, cell, bx, by, cols, rows, portrait });
