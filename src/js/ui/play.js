@@ -476,6 +476,7 @@ function afterMove(r) {
   if (r.valid && s.phase === 'play') cuesAfterMove(s);
   if (r.valid && s.phase === 'play') saveSettledAction(); // No unresumable encore publication; final outcome owns its coherent transaction.
   if (s.phase === 'encore') {
+    if (PLAY.ui && PLAY.ui.ended) PLAY.ui.ended(); // the level is won: nothing left for the Back guard to protect
     PLAY.ui && PLAY.ui.toast(PLAY.keyMode ? 'Encore! Press Esc to skip' : 'Encore! Tap to skip', 2400);
     sfx('encore');
     PLAY.pendingEncore = true; PLAY.encoreHeld = false;
@@ -611,9 +612,12 @@ export function bindInput(canvas) {
     scheduleHint();
   };
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', () => { PLAY.down = null; PLAY.aimId = null; if (PLAY.armed) setAim(-1); letGo(); });
+  canvas.addEventListener('pointercancel', cancelGesture);
   canvas.addEventListener('pointerleave', () => { if (PLAY.armed && PLAY.aimId == null) setAim(-1); });
 }
+
+// A press or pull in progress is dropped: the piece springs back and an armed booster's aim clears (a cancelled pointer, or Android's Back).
+export function cancelGesture() { PLAY.down = null; PLAY.aimId = null; if (PLAY.armed) setAim(-1); letGo(); }
 
 // A piece follows the finger along the axis of the pull, at most one cell, and the one it would trade with gives way by the same
 // amount. A pull toward nothing (an edge, a hole, a blocked cell) only gives a little. Letting go springs both back.

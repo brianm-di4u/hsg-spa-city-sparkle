@@ -160,6 +160,14 @@ body.landscape .hud-next { text-align: right; padding-right: 14px; }
 .round-mute[aria-pressed="true"] .mute-off { display: inline; }
 /* a narrow portrait phone: the four boosters shrink a little so the row of boosters, Mute and Pause fits */
 body.portrait .booster { width: min(64px, calc((100vw - 156px) / 4)); }
+/* Android reads a swipe in from either side edge (24 dp by default, ~32 dp at high sensitivity; a CSS px is a dp there) as Back, and a tap
+   that drifts inside that strip left the game. On Android (html.android, set at boot) no button starts in it: the tray and the map's top
+   bar keep --edge-guard clear at both sides, and the board's pieces keep the same margin (EDGE_GUARD in view/stage.js). iOS and desktop keep their layout. */
+html.android { --edge-guard: 32px; }
+html.android body.portrait #tray { gap: 6px; padding: 0 var(--edge-guard); }
+html.android body.portrait #tray #btn-pause { width: 44px; height: 44px; flex: none; }
+html.android body.portrait .booster { width: min(64px, calc((100vw - 118px - 2 * var(--edge-guard)) / 4)); }
+html.android .map-top { padding-left: max(12px, var(--edge-guard)); padding-right: max(12px, var(--edge-guard)); }
 .booster.armed { box-shadow: 0 0 0 3px #FFF, 0 0 0 6px var(--algae), 0 3px 8px rgba(0,0,0,.35); }
 
 /* layout: portrait (default) and landscape */

@@ -1,6 +1,6 @@
 // window.__game: the test-harness contract (shared/test-harness/README.md, DEV-PLAN §3).
 import { PLAY, startLevel, doSwap, doBooster, skipAnim, showHint, layoutAndBuild, updateHud, levelById, armBooster, replayLast, beatAt } from './play.js';
-import { UI, showTitle, showMap, showIntro, enterLevel, showHelp, showSettings, showAbout, showScrapbook, showRecords, showPause, onWin, onLose, showWorldComplete, showDaily, startDaily, startSoak, bonusEarned, todayKey, closeModal, showTip, closeTip } from './screens.js';
+import { UI, showTitle, showMap, showIntro, enterLevel, showHelp, showSettings, showAbout, showScrapbook, showRecords, showPause, onWin, onLose, showWorldComplete, showDaily, startDaily, startSoak, bonusEarned, todayKey, closeModal, showTip, closeTip, backGuard } from './screens.js';
 import { SAVE, arrangeSaveFixture, adoptCurrent } from './save.js';
 import { VIEW, requestRender } from '../view/stage.js';
 import { dailyLevel } from './daily.js';
@@ -61,6 +61,7 @@ export function installHooks() {
     beatLevel: (n) => beatLevel(n),
     cue: (name, arg, opt) => { sfx(name, arg, opt); return true; },
     getState: () => summary(),
+    backGuard: (o) => backGuard(o), // Android Back guard and edge insets ({android, arm}); see screens.js
     dailyPick(key) { const p = dailyLevel(LEVELS, key || todayKey()); return { key: p.key, from: p.from, name: p.level.name, moves: p.level.moves, seed: p.seed, stars: p.level.stars }; },
     dailyDate(key) { UI.dailyDate = key; return key; }, // pins today's date for the Daily Challenge (null: the real one)
     engineState: () => (PLAY.state ? cloneState(PLAY.state) : null),

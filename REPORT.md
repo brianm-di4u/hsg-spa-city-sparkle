@@ -82,3 +82,37 @@ The title painting and all six world backdrops (portrait and landscape) were rep
 with the usual tools. Older descriptions of these paintings in VISUAL-REPORT.md refer to the previous art.
 
 `npm test`: 99/99 passed.
+
+## Fix: Android Back gesture could leave the game (2026-12-10)
+
+**Cause.** Android's gesture navigation reads a touch that starts in the outer ~24 dp of the left or right screen edge and moves
+inward as **Back** (a CSS px is a dp in Android Chrome). On a portrait phone the board ran to about 8 px from both edges and pieces
+are swapped by dragging, so a rightward drag on the left column was a Back gesture; the Hammer booster and Pause sat 12 px from the
+edges, and so did the map's Back-to-title and Settings buttons. Back leaves the page, and on a tab's first page it closes the tab,
+which a player reads as "the game quit". iPhone has no side-edge Back gesture.
+
+**What changed** (Android only: `html.android`, set at boot from the user agent; iOS and desktop pixels do not move):
+- **Edge insets** (`--edge-guard: 32px`): the portrait tray gets 32 px side padding (6 px gaps, Pause 44 px like Mute, boosters
+  `min(64px, (100vw - 118px - 64px) / 4)`, 57 px at 412 px and still at least 44 px at 360 px), and the map's top bar gets 32 px
+  side padding. The board keeps its pieces `EDGE_GUARD` (32) px from both edges in the layout math (`view/stage.js`):
+  at 412x915 a 9x9 board goes from 44 px cells at 8 px to 38 px cells at 35 px; the 8-wide `w1-02` from 49 px at 10 px to 43 px at 34 px.
+  Edge distances at 412x915, before → after: map Back/Settings 12 → 32; Hammer 12 → 32; Pause 12 → 32. Landscape (915x412, 863x256)
+  already cleared 32 px (HUD and tray panels start 24 px in with 8–14 px padding; the board sits right of the HUD with 100+ px to
+  spare), and the landscape board also keeps 32 px on the right on Android if it is ever width-limited.
+- **Back guard** (`screens.js`): while a level is being played (scene game, pause, or Help/Settings opened from Pause; phase `play`;
+  no Encore pending) the first real press (`pointerup`/`click`/`keydown`) pushes one history entry. A Back that lands on it cancels
+  a drag or an armed booster's aim, then closes Della's tip or the open dialog (its own way out: Resume on Pause, Keep playing on
+  the restart check), or otherwise shows the toast "Go back again to leave the board." The entry is not put back, so the next Back
+  leaves. The game is turn-based and every settled move is already saved, so nothing is paused or flushed. The title, map, intro,
+  win/lose cards and the start of the Encore step off the entry (`history.back()` with a skip counter), so no dead entry stays behind.
+- **Canvas context loss:** the board is one PixiJS WebGL canvas. Its existing handler (`view/stage.js`) already prevents the default
+  on `webglcontextlost`, stops drawing while lost and renders again on `webglcontextrestored`; Pixi re-uploads its textures from the
+  decoded images and canvases it keeps. No 2D canvas cache needs rebuilding, so nothing was added.
+- **Test hook:** `__game.backGuard({android, arm})` → `{android, armed, onEntry, live, arms, caught}` (`android` turns the
+  Android insets and guard on or off for tests).
+
+**Tests.** `tests/android-edge.test.mjs`: insets at 412x915, 915x412 and 863x256 on the title, map, two boards, Pause and a tip
+(every small control ≥ 32 px from both edges, the board's pieces ≥ 32 px, fixed controls inside the window, no horizontal
+overflow); the layout is unchanged off Android; one Back caught on a live board (still on the board, state hash unchanged, toast
+shown), Back closing Pause and a tip without a toast, the next Back leaving the page; no arming on the title, map or a win card, and
+disarming on the title, Save & quit to map, the Encore and the lose card.

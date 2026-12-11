@@ -1,6 +1,6 @@
 // Spa City Sparkle: boot. Loads settings, starts the Pixi stage, loads art, wires input and screens.
 import { loadSave } from './ui/save.js';
-import { VIEW, initStage, buildVectorTextures, requestRender } from './view/stage.js';
+import { VIEW, initStage, buildVectorTextures, requestRender, IS_ANDROID } from './view/stage.js';
 import { PLAY, bindInput, handleKey, playFrame, levelById, layoutAndBuild, armBooster } from './ui/play.js';
 import { UI, showTitle, showPause, wireUi, applySettings, enterLevel, showMap, dismissModal, trapTab } from './ui/screens.js';
 import { installHooks, HOOK } from './ui/hooks.js';
@@ -24,6 +24,7 @@ window.addEventListener('error', (e) => { if (e.error) showFatal(); });
 window.addEventListener('unhandledrejection', () => showFatal());
 async function boot() {
   window.__game = undefined;
+  document.documentElement.classList.toggle('android', IS_ANDROID); // keeps buttons and the board's pieces out of the Back-gesture edge strips (--edge-guard)
   loadSave();
   applySettings();
   HOOK.artReady = () => !artBusy();

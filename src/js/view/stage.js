@@ -68,20 +68,27 @@ export function buildVectorTextures(world = VIEW.world) {
   VIEW.vectorWorld = world;
 }
 
+// Android browsers read a swipe in from either side edge (24 dp by default, ~32 dp at high sensitivity; a CSS px is a dp there) as Back,
+// and a drag that starts on a piece in that strip left the game. On Android (html.android, set at boot) the board keeps its pieces
+// EDGE_GUARD px from both side edges; the CSS keeps the buttons out of the strips with --edge-guard, the same 32 px.
+export const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
+export const EDGE_GUARD = 32;
+const edgeGuard = () => (document.documentElement.classList.contains('android') ? EDGE_GUARD : 0);
+
 export function computeLayout(cols, rows) {
   const W = VIEW.el.clientWidth || window.innerWidth, H = VIEW.el.clientHeight || window.innerHeight;
-  const portrait = W / H < 1.05;
+  const portrait = W / H < 1.05, edge = edgeGuard();
   let cell, bx, by;
   if (portrait) {
     const hud = document.getElementById('hud');
     const top = hud && !hud.classList.contains('hidden') ? Math.max(110, hud.getBoundingClientRect().bottom + 8) : 136, bottom = 96;
-    cell = Math.floor(Math.min((W - 16) / cols, (H - top - bottom - 12) / rows, 80));
+    cell = Math.floor(Math.min((W - 2 * Math.max(8, edge)) / cols, (H - top - bottom - 12) / rows, 80));
     bx = Math.round((W - cell * cols) / 2);
     by = Math.round(top + (H - top - bottom - cell * rows) * 0.8);
   } else {
     const compact = H < 540; // phone on its side: slim HUD column and tray, so the board gets the height
     const left = compact ? 292 : 300;
-    cell = Math.floor(Math.min((W - left - (compact ? 16 : 48)) / cols, (H - (compact ? 16 : 104)) / rows, 86));
+    cell = Math.floor(Math.min((W - left - Math.max(compact ? 16 : 48, 2 * edge)) / cols, (H - (compact ? 16 : 104)) / rows, 86));
     bx = Math.round(left + (W - left - cell * cols) / 2);
     by = Math.round((H - cell * rows) / 2);
   }
